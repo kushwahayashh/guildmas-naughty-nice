@@ -1,0 +1,50 @@
+name: 🎅 Naughty or Nice Report
+
+on:
+  schedule:
+    - cron: '30 3 * * *' # daily at 03:30 UTC (9:00 AM IST)
+  workflow_dispatch: # allows a manual "Run workflow" button
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history + all branches, so stale branches can be detected
+          persist-credentials: false
+
+      - name: Install Droid CLI
+        run: |
+          curl -fsSL https://app.factory.ai/cli | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Generate report with Droid (read-only)
+        env:
+          FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}
+        run: |
+          droid exec "You are Santa's code-elf auditor. Today is $(date -u +%Y-%m-%d).
+          1. Find every TODO and FIXME comment in this repository (git grep -n -E 'TODO|FIXME').
+          2. List every remote branch with its last commit date (git for-each-ref refs/remotes/origin --format='%(refname:short) %(committerdate:short)'). A branch is stale if its last commit is older than 30 days.
+          Write a festive Markdown report titled '🎅 Naughty or Nice Report' with:
+          - a short jolly intro,
+          - a 'Naughty List' table of each TODO/FIXME (file, line, comment) and each stale branch (name, last commit date, days idle),
+          - a 'Nice List' of files with no TODOs/FIXMEs,
+          - a one-line holiday sign-off.
+          Output only the Markdown report." > report.md
+          test -s report.md
+          cat report.md
+
+      - name: Post report as a GitHub issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "🎅 Naughty or Nice Report – $(date -u +%Y-%m-%d)" \
+            --body-file report.md
